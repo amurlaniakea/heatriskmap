@@ -30,16 +30,27 @@ def _lst_verano() -> np.ndarray:
 
 
 def test_ac4_conservacion_poblacion():
-    """AC-4: suma de población expuesta por bandas == total del censo."""
+    """AC-4: bandas acumulativas con techo por zona y monotonicidad (no circular)."""
     lst = _lst_verano()
     zones = make_zones()
     rows = make_census()
     zonas = {z: zones.mask(z) for z in ("A", "B", "C", "D")}
-    exp = exposure_by_bands(lst, zonas, rows)
-    assert sum(exp.values()) == pytest.approx(float(total_poblacion(rows)))
-    assert exp["ge32"] >= 0 and exp["ge38"] >= 0 and exp["ge42"] >= 0
-    # la zona D (hot) debe aportar poblacion a la banda >=42
+    exp, por_zona = exposure_by_bands(lst, zonas, rows)
+    # monotonicidad global: ge42 <= ge38 <= ge32
+    assert exp["ge42"] <= exp["ge38"] <= exp["ge32"]
+    # la zona D (hot) aporta a la banda >=42
     assert exp["ge42"] > 0
+    assert por_zona["D"]["ge42"] > 0
+    # techo por zona: 0 <= exp42 <= exp38 <= exp32 <= poblacion_zona
+    poblacion = {r.zona_id: r.poblacion for r in rows}
+    for zid, frac in por_zona.items():
+        assert 0.0 <= frac["ge42"] <= frac["ge38"] <= frac["ge32"] <= poblacion[zid]
+    # coherencia: proporciones = media de píxeles en la banda
+    for zid, mask in zonas.items():
+        pix = lst[mask]
+        assert por_zona[zid]["ge32"] == pytest.approx(
+            float(np.mean(pix >= 32.0)) * poblacion[zid]
+        )
 
 
 def test_ac9_csv_con_fila_invalida(tmp_path):
@@ -64,10 +75,12 @@ def test_ac9_zona_sin_mascara(tmp_path):
     zonas = {z: make_zones().mask(z) for z in ("A", "B", "C", "D")}
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")
-        exp = exposure_by_bands(lst, zonas, rows)
+        exp, por_zona = exposure_by_bands(lst, zonas, rows)
     assert any("sin máscara" in str(x.message) for x in w)
-    # ZZ excluida -> la suma no incluye sus 500 hab; conservación sobre las válidas
-    assert sum(exp.values()) == pytest.approx(4500.0)
+    assert "ZZ" not in por_zona
+    # ZZ excluida: el techo global sin ZZ es 4500 (toda la población válida)
+    assert exp["ge32"] <= 4500.0
+    assert total_poblacion([r for r in rows if r.zona_id != "ZZ"]) == 4500
 
 
 def test_censo_csv_roundtrip(tmp_path):

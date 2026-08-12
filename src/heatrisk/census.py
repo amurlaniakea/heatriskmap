@@ -75,16 +75,24 @@ def _band_counts(lst_c: np.ndarray, zone_mask: np.ndarray) -> dict[str, float]:
 
 def exposure_by_bands(
     lst_c: np.ndarray, zones: dict[str, np.ndarray], rows: list[Census]
-) -> dict[str, float]:
-    """Población expuesta por banda, con conservación exacta del total (AC-4).
+) -> tuple[dict[str, float], dict[str, dict[str, float]]]:
+    """Población expuesta por banda (global) y por zona (AC-4 honesto).
 
-    Estrategia: asignación por zona (proporción de píxeles en la banda ×
-    población de la zona), suma por banda, y corrección de cierre: el residuo
-    entre el total censal y la suma asignada se añade a la banda >=32 (la más
-    amplia), garantizando que la suma final == total_poblacion.
+    Bandas ACUMULATIVAS: ge42 ⊂ ge38 ⊂ ge32 (una persona en zona >=42 también
+    cuenta en >=38 y >=32). La asignación por zona es
+    proporción_de_píxeles_en_banda × población_de_la_zona, SIN corrección de
+    cierre artificial (una corrección que force "suma == total" haría el AC-4
+    circular: pasaría siempre, sin probar nada).
+
+    Propiedades verificables (AC-4):
+      - por zona: 0 <= exp42 <= exp38 <= exp32 <= poblacion_zona (techo)
+      - global:   ge42 <= ge38 <= ge32 <= total_poblacion
+      - coherencia: la proporción es la media de píxeles de la zona en la banda
+        (validable contra el raster).
+
+    Devuelve (global, por_zona) con las tres bandas cada uno.
     """
     by_zone: dict[str, dict[str, float]] = {}
-    total_valido = 0.0
     for r in rows:
         if r.zona_id not in zones:
             warnings.warn(
@@ -92,15 +100,13 @@ def exposure_by_bands(
             )
             continue
         by_zone[r.zona_id] = _band_counts(lst_c, zones[r.zona_id])
-        total_valido += r.poblacion
     assigned = {"ge42": 0.0, "ge38": 0.0, "ge32": 0.0}
+    por_zona: dict[str, dict[str, float]] = {}
     for r in rows:
         if r.zona_id not in by_zone:
             continue
         frac = by_zone[r.zona_id]
-        assigned["ge42"] += frac["ge42"] * r.poblacion
-        assigned["ge38"] += frac["ge38"] * r.poblacion
-        assigned["ge32"] += frac["ge32"] * r.poblacion
-    residuo = total_valido - sum(assigned.values())
-    assigned["ge32"] += residuo  # corrección de cierre en la banda más amplia
-    return assigned
+        por_zona[r.zona_id] = {k: frac[k] * r.poblacion for k in ("ge42", "ge38", "ge32")}
+        for k in ("ge42", "ge38", "ge32"):
+            assigned[k] += por_zona[r.zona_id][k]
+    return assigned, por_zona
