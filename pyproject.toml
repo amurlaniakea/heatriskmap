@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Mapa de isla de calor urbana (UHI) e índice de vulnerabilidad térmica (HVI) para municipios, con datos 100% abiertos (Landsat LST + OpenStreetMap + censo)."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "AGPL-3.0-or-later" }
+license = "AGPL-3.0-or-later"
 authors = [{ name = "Pedro Sordo Martínez", email = "amurlaniakea@gmail.com" }]
 dependencies = [
     "typer>=0.12",
