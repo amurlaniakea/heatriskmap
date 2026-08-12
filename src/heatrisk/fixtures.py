@@ -44,7 +44,9 @@ class Zones:
 def make_tile(seed: int = SEED) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Genera (b10, b4, b5) 20x20 float32 con hot-zone y vegetación."""
     rng = np.random.default_rng(seed)
-    b10 = rng.integers(DN_LO, DN_HI, size=(TILE, TILE)).astype(np.float32)
+    # resto del area: verano calido pero homogeneo (DN 30000-35000); la hot-zone
+    # 40000-42000 debe superar claramente media+2sigma (ancla AC-2)
+    b10 = rng.integers(30_000, 35_000, size=(TILE, TILE)).astype(np.float32)
     # hot-zone: bloque central mas calido
     b10[HOT_SLICE] = rng.integers(HOT_LO, HOT_HI, size=(8, 8)).astype(np.float32)
     # red/NIR: parches de vegetacion (NDVI alto) al norte, suelo urbano al sur
